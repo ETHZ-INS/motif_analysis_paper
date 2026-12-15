@@ -95,8 +95,8 @@ dd <- rbind(
              comparison="Native.55C vs Native.37C") )
 p3 <- ggplot(dd, aes(M, A)) + geom_hex(bins=c(70,15)) + scale_x_log10(limits=c(1,1000)) +
     geom_smooth(method="gam") + scale_fill_gradient(low="lightgrey", high="darkred") + 
-    labs(x="Mean accessibility", y="Log-foldchange", tag="A", title="Enrichment bias") + 
-    facet_wrap(~comparison, nrow=2, scale="free_y") + theme_bw()
+    labs(x="Mean accessibility", y="Log-foldchange\nNative.55C vs Native.37C", tag="A", title="Enrichment bias") + 
+    theme_bw()
 ```
 
 ```{r}
@@ -244,33 +244,17 @@ p12 <- (p2 + p1 + plot_layout(nrow=1, guides="collect") &
           guides(color = guide_legend(nrow = 2)) & 
           theme(legend.position="bottom", panel.grid.minor = element_blank()) )
 
+getLab <- \(title) cowplot::ggdraw() + cowplot::draw_label(title, angle=90, fontface="bold", size=12)
+
+
 pdf("example_bias.pdf", width=10, height=11)
 cowplot::plot_grid(
-  cowplot::plot_grid((p3/free(p3b)) & theme(panel.grid.minor = element_blank()), p12, rel_widths=c(4,6)),
-  cowplot::plot_grid(pen0, pfl0, pgc0, nrow=1),
-  cowplot::plot_grid(pen1, pfl1, pgc1, nrow=1),
-  cowplot::plot_grid(pen2, pfl2, pgc2, nrow=1),
+  cowplot::plot_grid(getLab("Zhang et al."), (p3/free(p3b)) & theme(panel.grid.minor = element_blank()), p12,
+                     nrow=1, rel_widths=c(0.2,4,6)),
+  cowplot::plot_grid(getLab("Bysani et al."), pen0, pfl0, pgc0,
+                     nrow=1, rel_widths=c(0.2,3.3,3.3,3.3)),
+  cowplot::plot_grid(getLab("Kain et al."), pen1, pfl1, pgc1, nrow=1, rel_widths=c(0.2,3.3,3.3,3.3)),
+  cowplot::plot_grid(getLab("Waag et al."), pen2, pfl2, pgc2, nrow=1, rel_widths=c(0.2,3.3,3.3,3.3)),
   nrow=4, rel_heights=c(3.3,2,2,2))
 dev.off()
 ```
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-```{r, fig.width=10, fig.height=3}
-a <- (p3 + theme(legend.position = "none"))
-b <- (p2 + xlim(c(20,1000)))
-c <- (p1 + xlim(c(0.15,0.9)))
-a + b + c + plot_layout(nrow=1, widths=c(4,3,3)) & theme(legend.position = "none")
-```
-

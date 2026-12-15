@@ -17,6 +17,7 @@ suppressPackageStartupMessages({
   library(BiocParallel)
   library(epiwraps)
   library(edgeR)
+  library(cowplot)
 })
 ```
 
@@ -156,7 +157,7 @@ The JUNB and BATF3 candidates are perfect examples of synergy: JUNB sites by the
 
 ```{r, fig.width=10, fig.height=12}
 pdf("Figure_motifInteraction.pdf", width=10, height=12)
-cowplot::plot_grid(
+plot_grid(
   plot_grid(p1, p2, nrow=1, scale=0.95, labels="AUTO"),
   plot_grid(p3, p4, nrow=1, scale=0.95, labels=c("C","D"), rel_widths=c(2.1,3)),
   p5, scale=c(1,1,0.95), labels=c(NA, NA, "E"),
