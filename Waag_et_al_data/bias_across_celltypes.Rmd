@@ -1,0 +1,179 @@
+---
+title: "Enrichment bias across samples and cell types"
+output:
+  html_document:
+    toc: true
+---
+
+```{r libraries}
+suppressPackageStartupMessages({
+    library(SummarizedExperiment)
+    library(ggplot2)
+    library(ComplexHeatmap)
+})
+theme_set(theme_bw(base_size=12) +
+    theme(panel.grid.minor=element_blank(), strip.background=element_blank(),
+        axis.text=element_text(colour="black")))
+```
+
+```{r load}
+cellTypes <- c(oligodendrocyte="Oligodendrocytes", microglia="Microglia",
+    OPC="OPC", astrocytes="Astrocytes")
+
+pb <- readRDS("pb.rds")
+# autosomes only, to avoid differences due to sex
+pb <- pb[!grepl("^(chr)?(X|Y|M|MT)$", as.character(seqnames(pb))), ]
+
+# one peak x sample count matrix per cell type
+counts <- lapply(setNames(names(cellTypes), names(cellTypes)), function(ct) {
+    x <- pb[, pb$broadClass == ct]
+    y <- as.matrix(assay(x))
+    colnames(y) <- as.character(x$Sample)
+    y
+})
+
+# mean accessibility (CPM) of each peak in each cell type
+refs <- sapply(counts, function(x) 1e6 * rowSums(x) / sum(x))
+
+#' Share of the reads in each bin of peaks, per column of x
+binShare <- function(x, bin, pseudocount=0) {
+    x <- rowsum(as.matrix(x), bin) + pseudocount
+    sweep(x, 2, colSums(x), "/")
+}
+```
+
+# Enrichment curves of each sample
+
+Each sample is compared to the mean of the same cell type. Peaks are split into
+bins of equal size according to this mean accessibility, and in each bin we
+compute the log2-ratio between the observed and expected share of the reads.
+
+```{r curves}
+nBins <- 20
+minCPM <- 0.5  # minimum mean accessibility for a peak to be used
+
+curves <- lapply(names(counts), function(ct) {
+    isOpen <- refs[, ct] >= minCPM
+    ref <- refs[isOpen, ct]
+    bin <- cut(rank(ref, ties.method="first"), nBins, labels=FALSE)
+    obs <- binShare(counts[[ct]][isOpen, ], bin, pseudocount=0.5)
+    ex <- binShare(ref, bin)
+    list(x=log2(as.numeric(tapply(ref, bin, mean))),
+        lfc=log2(obs) - log2(ex[, 1]))
+})
+names(curves) <- names(counts)
+```
+
+```{r panelA, fig.width=9, fig.height=3.6}
+d <- do.call(rbind, lapply(names(curves), function(ct) {
+    lfc <- curves[[ct]]$lfc
+    data.frame(cellType=cellTypes[[ct]], sample=rep(colnames(lfc), each=nBins),
+        CPM=2^curves[[ct]]$x, lfc=as.numeric(lfc))
+}))
+d$cellType <- factor(d$cellType, cellTypes)
+
+pA <- ggplot(d, aes(CPM, lfc, group=sample, colour=sample,
+        linetype=gsub("_S[0-9]+", "", sample))) +
+    geom_hline(yintercept=0, colour="grey40", linewidth=0.3) +
+    geom_line() + facet_wrap(~cellType, nrow=1) +
+    scale_x_log10(breaks=c(1, 3, 10, 30)) +
+    labs(x="Mean accessibility in the same cell type (CPM)",
+        y="Log2 fold change") +
+    theme(legend.position="none")
+pA
+```
+
+# Slopes
+
+Slopes of a linear fit through each of the curves above.
+
+```{r panelB, fig.width=5.5, fig.height=5.5}
+samples <- levels(droplevels(as.factor(pb$Sample)))
+slopes <- sapply(curves, function(x) {
+    (cov(x$x, x$lfc) / var(x$x))[1, samples]
+})
+row.names(slopes) <- gsub(".+_", "", row.names(slopes))
+
+pB <- Heatmap(slopes, column_title="Enrichment slope", name="slope",
+    row_names_gp=gpar(fontsize=9))
+pB
+```
+
+# Distribution of the reads across accessibility levels
+
+Peaks are binned by their mean CPM in each cell type. The expected share of the
+reads in each bin is the average across cell types.
+
+```{r panelC, fig.width=8, fig.height=4.5}
+breaks <- c(0, 0.5, 1, 2, 4, 8, 16, 32, 64, Inf)
+bins <- lapply(as.data.frame(refs), cut, breaks=breaks, include.lowest=TRUE)
+
+#' Log2-ratio, per sample and bin, over the average across cell types
+#'
+#' @param perPeak Logical; whether to divide the share of the reads by the
+#'   number of peaks of the bin in that cell type
+getCpmBins <- function(perPeak=FALSE) {
+    shares <- lapply(setNames(names(counts), names(counts)), function(ct) {
+        n <- if (perPeak) as.integer(table(bins[[ct]])) else 1
+        list(obs=binShare(counts[[ct]], bins[[ct]]) / n,
+            ex=binShare(refs[, ct], bins[[ct]]) / n)
+    })
+    ex <- rowMeans(sapply(shares, function(x) x$ex))
+    d <- do.call(rbind, lapply(names(shares), function(ct) {
+        lfc <- log2(shares[[ct]]$obs / ex)
+        data.frame(cellType=cellTypes[[ct]],
+            bin=factor(row.names(lfc), levels(bins[[ct]])),
+            lfc=as.numeric(lfc))
+    }))
+    d$cellType <- factor(d$cellType, cellTypes)
+    d
+}
+
+d <- rbind(getCpmBins(), getCpmBins(perPeak=TRUE))
+d$perPeak <- rep(factor(c("share of the reads", "share of the reads/peak")), each=nrow(d)/2)
+pC <- ggplot(d, aes(bin, lfc, colour=cellType)) +
+        geom_hline(yintercept=0, colour="grey40") +
+        geom_boxplot(outlier.shape=NA) +
+        geom_point(size=0.6, alpha=0.6, position=position_jitterdodge(
+            jitter.width=0.15, dodge.width=0.75)) +
+        geom_line(aes(group=cellType),
+            data=aggregate(lfc ~ cellType + bin, data=d, FUN=median)) +
+        facet_wrap(~perPeak, scale="free_y", nrow=2) +
+        scale_colour_manual(NULL,
+            values=c("#0072B2", "#D55E00", "#009E73", "#CC79A7")) +
+        labs(x="Mean CPM in the same cell type", y="log2(observed/expected)") +
+        theme(legend.position="bottom")
+```
+
+```{r}
+bins <- lapply(as.data.frame(refs), function(x) {
+    cut(rank(x, ties.method="first"), 10L,
+        labels=paste0("Q", 1:10L))
+})
+d <- getCpmBins()
+pD <- ggplot(d, aes(bin, lfc, colour=cellType)) +
+        geom_hline(yintercept=0, colour="grey40") +
+        geom_boxplot(outlier.shape=NA) +
+        geom_point(size=0.6, alpha=0.6, position=position_jitterdodge(
+            jitter.width=0.15, dodge.width=0.75)) +
+        geom_line(aes(group=cellType),
+            data=aggregate(lfc ~ cellType + bin, data=d, FUN=median)) +
+        scale_colour_manual(NULL,
+            values=c("#0072B2", "#D55E00", "#009E73", "#CC79A7")) +
+        labs(x="Accessibility quantile in the same cell type", y="log2(observed/expected)") +
+        theme(legend.position="none")
+pD
+```
+
+
+Assembly:
+
+```{r figure, fig.width=10, fig.height=10}
+pdf("suppEnrichment.pdf", width=10, height=10)
+plot_grid(pA,
+          plot_grid(grid.grabExpr(draw(pB), wrap=TRUE), pC, labels=c("B","C"),
+                    rel_widths=c(1,3), nrow=1, scale=c(0.9, 0.95)),
+          pD,
+          nrow=3, rel_heights = c(1,2,1), scale=c(0.95,1,0.95), labels=c("A",NA,"D"))
+```
+

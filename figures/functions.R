@@ -15,6 +15,7 @@ suppressPackageStartupMessages({ library(ComplexHeatmap); library(grid); library
 .bmPrep <- function(e, depth_file=NULL){
   e <- as.data.frame(e)
   if(!"cell" %in% colnames(e)) e$cell <- NA
+  if(is.null(e$expected)) e$expected <- NA
   e$expected[e$expected %in% "unclear"] <- NA
   if(any(!is.finite(e$t))){ warning(sum(!is.finite(e$t)), " non-finite t-value(s) set to NA"); e$t[!is.finite(e$t)] <- NA }
   e$set <- factor(e$set, if(is.factor(e$set)) levels(e$set) else unique(e$set))
@@ -37,12 +38,12 @@ suppressPackageStartupMessages({ library(ComplexHeatmap); library(grid); library
 }
 
 #' Rank heatmap (log colour scale). Rows: methods sorted by mean+median log-rank (best on top).
-rankHeatmap <- function(e, depth_file=NULL, annotate=TRUE, ...){
+rankHeatmap <- function(e, depth_file=NULL, annotate=TRUE,
+                        colfn=viridisLite::viridis(5, direction=1), ...){  # altern: turbo
   d <- .bmPrep(e, depth_file)
-  M <- log10(tapply(d$rank, list(d$method, d$key), `[`, 1))
+  M <- log1p(tapply(d$rank, list(d$method, d$key), `[`, 1))
   FDR <- tapply(d$FDR, list(d$method, d$key), `[`, 1)
-  L <- M*log(10)
-  o <- order(rowMeans(L, na.rm=TRUE) + apply(L, 1, median, na.rm=TRUE))
+  o <- order(rowMeans(M, na.rm=TRUE))
   M <- M[o,]; FDR <- FDR[o,]
   
   meta <- d[match(colnames(M), d$key), ]
@@ -53,8 +54,9 @@ rankHeatmap <- function(e, depth_file=NULL, annotate=TRUE, ...){
     ra <- rowAnnotation(`sign\nagreement`=anno_text(sprintf("%.0f%%", 100*ag), just="left", location=0,
                                                     gp=gpar(fontsize=8), width=unit(1,"cm")), annotation_name_gp=gpar(fontsize=8))
   }
-  Heatmap(M, name="rank", col=circlize::colorRamp2(log10(c(1,10,40,200,1000)), viridisLite::viridis(5)),
-          heatmap_legend_param=list(at=log10(c(1,10,40,200,1000)), labels=c(1,10,40,200,1000)),
+  br <- c(1,10,50,250,1000)
+  Heatmap(M, name="rank", col=circlize::colorRamp2(log1p(br), colfn),
+          heatmap_legend_param=list(at=log1p(br), labels=br),
           na_col="grey95", cluster_rows=FALSE, cluster_columns=FALSE,
           column_split=meta$set, column_labels=meta$dataset, border=TRUE,
           column_title_gp=gpar(fontsize=9), column_names_gp=gpar(fontsize=6),
@@ -96,7 +98,7 @@ tHeatmap <- function(e, depth_file=NULL, annotate=TRUE, orient_fill=TRUE){
   OZ <- tapply(d$oz, list(d$method, d$key), `[`, 1)
   M <- if(orient_fill) OZ else tapply(d$z, list(d$method, d$key), `[`, 1)
   FDR <- tapply(d$FDR, list(d$method, d$key), `[`, 1)
-  o <- order(-(rowMeans(OZ, na.rm=TRUE) + apply(OZ, 1, median, na.rm=TRUE)))
+  o <- order(-(rowMeans(OZ, na.rm=TRUE)))
   M <- M[o,]; FDR <- FDR[o,]
   
   meta <- d[match(colnames(M), d$key), ]
@@ -192,7 +194,7 @@ winHeatmap <- function(e, cap=70, min_shared=5, set_col=NULL, inclSum=FALSE,
   hs <- lapply(seq_along(sets), function(k){
     p <- P[[k]]; w <- W[[k]]
     Heatmap(p, name="P(row better)", col=colf, na_col="grey95",
-            cluster_rows=FALSE, cluster_columns=FALSE, width=unit(5.8, "cm"),
+            cluster_rows=FALSE, cluster_columns=FALSE, #width=unit(5.8, "cm"),
             column_title=title_fun(sets[k]), column_title_gp=gpar(fontsize=10),
             column_names_side="bottom", column_names_rot=45, column_names_gp=gpar(fontsize=8),
             show_row_names=(k==1), row_names_side="left", row_names_gp=gpar(fontsize=9),

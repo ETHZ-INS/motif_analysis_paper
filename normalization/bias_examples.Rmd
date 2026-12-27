@@ -124,22 +124,22 @@ ag$prep <- s2prep[ag$sample]
 gc$prep <- s2prep[gc$sample]
 fl$prep <- s2prep[fl$sample]
 
-pen0 <- ggplot(ag, aes(mean, log2fc, colour=prep, group=sample)) +
+pen0 <- ggplot(ag, aes(mean, log2fc, linetype=prep, group=sample, colour=sample)) +
   geom_smooth(alpha=0.3, method = "gam", formula = y ~ s(x, sp = 0.1)) +
-  scale_fill_manual(values=cols) + 
+  scale_color_discrete(guide="none") +
   scale_x_log10(exp=0) + coord_cartesian(xlim=c(1,pmin(1000,max(ag$mean))), expand=0) +
   theme_bw() + theme(legend.position = "none", panel.grid.minor = element_blank()) + 
   labs(x="Mean accessibility", y="Log-foldchange\nagainst mean", tag="D") +
   theme(plot.margin = margin(t = 5.5, r = 12, b = 5.5, l = 5.5))
 
-pgc0 <- ggplot(gc, aes(x, y, group=sample, color=prep)) + 
+pgc0 <- ggplot(gc, aes(x, y, group=sample, linetype=prep, colour=sample)) + 
   geom_line(linewidth=1) +
-  coord_cartesian(xlim=c(.15,.85)) +
+  coord_cartesian(xlim=c(.15,.85)) + scale_color_discrete(guide="none") +
   theme_bw() + theme(panel.grid.minor = element_blank()) +
   labs(x="GC Content", y="density", tag="F")
-pfl0 <- ggplot(fl, aes(x, y, group=sample, color=prep)) + 
+pfl0 <- ggplot(fl, aes(x, y, group=sample, linetype=prep, colour=sample)) + 
   geom_line(linewidth=1) +
-  scale_x_log10(lim=c(min(fl$x), 1000)) + 
+  scale_x_log10(lim=c(min(fl$x), 1000)) + scale_color_discrete(guide="none") +
   theme_bw() + theme(legend.position = "none", panel.grid.minor = element_blank()) +
   labs(x="Fragment length", y="density", tag="E")
 
@@ -194,6 +194,10 @@ pfl1 <- ggplot(fl, aes(x, y, group=sample, color=sample, linetype=grepl("NR1H4",
 
 ```{r}
 load("../Waag_et_al_data/fl_gc_distributions.RData", verbose=TRUE)
+bse <- readRDS("../Waag_et_al_data/bulkATAC.SE.rds")
+bse <- bse[rowSums(assay(bse))>0, colSums(assay(bse))>10e6]
+gc$group <- colData(bse)[gc$sample2,"Group"]
+fl$group <- colData(bse)[fl$sample,"Group"]
 # remove low libsize sample:
 gc <- gc[which(gc$sample2!="CRS7_8_29"),]
 fl <- fl[which(fl$sample!="CRS7_8_29"),]
@@ -201,14 +205,15 @@ cols <- c(bg="grey", ex1="#F6DC55", ex2="#FF61CC")
 # highlight some samples that differ more strongly than average
 gc$col <- factor((gc$sample2=="CRS7_8_30") + 2*as.integer(gc$sample2=="CRS7_7_25"), 0:2, c("bg","ex1","ex2"))
 fl$col <- factor((fl$sample=="CRS7_8_30") + 2*as.integer(fl$sample=="CRS7_7_25"), 0:2, c("bg","ex1","ex2"))
-pgc2 <- ggplot(gc, aes(gc/100, x, group=sample2, color=col, linewidth=col, alpha=col)) + geom_line() +
-  scale_linewidth_manual(values=c(bg=0.5, ex1=1, ex2=1)) + 
-  scale_color_manual(values=cols) + coord_cartesian(xlim=c(.20,.85)) +
-  scale_alpha_manual(values=c(bg=0.5, ex1=1, ex2=1)) + 
-  theme_bw() + theme(legend.position = "none", panel.grid.minor = element_blank()) +
+pgc2 <- ggplot(gc, aes(gc/100, x, group=sample2, color=col, linetype=group, linewidth=col, alpha=col)) + 
+  geom_line() +
+  scale_linewidth_manual(values=c(bg=0.5, ex1=1, ex2=1), guide="none") + 
+  scale_color_manual(values=cols, guide="none") + coord_cartesian(xlim=c(.20,.85)) +
+  scale_alpha_manual(values=c(bg=0.5, ex1=1, ex2=1), guide="none") +
+  theme_bw() + theme(panel.grid.minor = element_blank()) +
   labs(x="GC Content", y="density", tag="L")
-pfl2 <- ggplot(fl, aes(x, y, group=sample, color=col, linewidth=col, alpha=col)) + geom_line() +
-  scale_linewidth_manual(values=c(bg=0.5, ex1=1, ex2=1)) + 
+pfl2 <- ggplot(fl, aes(x, y, group=sample, color=col, linewidth=col, linetype=group, alpha=col)) + 
+  geom_line() + scale_linewidth_manual(values=c(bg=0.5, ex1=1, ex2=1)) + 
   scale_color_manual(values=cols) +
   scale_alpha_manual(values=c(bg=0.5, ex1=1, ex2=1)) + scale_x_log10() + 
   theme_bw() + theme(legend.position = "none", panel.grid.minor = element_blank()) +
@@ -216,18 +221,17 @@ pfl2 <- ggplot(fl, aes(x, y, group=sample, color=col, linewidth=col, alpha=col))
 ```
 
 ```{r}
-bse <- readRDS("../Waag_et_al_data/bulkATAC.SE.rds")
-bse <- bse[rowSums(assay(bse))>0, colSums(assay(bse))>10e6]
 ag <- getEnBias(bse, 1000)
 ag$col <- factor((ag$sample=="CRS7_8_30") + 2*as.integer(ag$sample=="CRS7_7_25"), 0:2, c("bg","ex1","ex2"))
+ag$group <- colData(bse)[ag$sample, "Group"]
 
-pen2 <- ggplot(ag, aes(mean, log2fc, colour=col, group=sample, alpha=col, fill=col, linewidth=col)) +
+pen2 <- ggplot(ag, aes(mean, log2fc, colour=col, linetype=group, group=sample, alpha=col, fill=col, linewidth=col)) +
   geom_smooth(data = ag[which(ag$col== "bg"),], alpha=0.3,
               method = "gam", formula = y ~ s(x, sp = 0.1), se = FALSE) +
   geom_smooth(data = ag[which(ag$col != "bg"),], alpha=0.3, 
               method = "gam", formula = y ~ s(x, sp = 0.1), se = TRUE) +
   scale_linewidth_manual(values=c(bg=0.5, ex1=1, ex2=1)) + 
-  scale_color_manual(values=cols) + scale_fill_manual(values=cols) +
+  scale_color_manual(values=cols, guide="none") + scale_fill_manual(values=cols) +
   scale_alpha_manual(values=c(bg=0.3, ex1=1, ex2=1)) + 
   scale_x_log10(limits=c(1,max(ag$mean)), exp=0) +
   theme_bw() + theme(legend.position = "none", panel.grid.minor = element_blank()) + 

@@ -9,6 +9,7 @@ suppressPackageStartupMessages({
   library(SingleCellExperiment)
   library(scater)
   library(ggsignif)
+  library(cowplot)
 })
 ```
 
@@ -136,7 +137,7 @@ pdf("Supp_knn_smoothing.pdf", width=10, height=9)
 plot_grid( plot_grid(p1, p2, nrow=1, rel_widths=c(1.3,2), labels="AUTO", scale=0.95),
            plot_grid(p3 + xlab(NULL), labels="C", scale=0.95),
             plot_grid(plotUMAP(dev, color_by="sgAssignFinal", point_size=0.7) + theme_void(),
-                    umapComp(dev, "MYC"), labels=c("C","D"), scale=0.95),
+                    umapComp(dev, "MYC"), labels=c("D","E"), scale=0.95),
           nrow=3, rel_heights = c(1.2,1.3,1))
 dev.off()
 ```
