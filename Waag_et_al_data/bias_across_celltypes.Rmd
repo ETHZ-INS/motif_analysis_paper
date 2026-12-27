@@ -7,9 +7,10 @@ output:
 
 ```{r libraries}
 suppressPackageStartupMessages({
-    library(SummarizedExperiment)
-    library(ggplot2)
-    library(ComplexHeatmap)
+  library(SummarizedExperiment)
+  library(ggplot2)
+  library(ComplexHeatmap)
+  library(cowplot)
 })
 theme_set(theme_bw(base_size=12) +
     theme(panel.grid.minor=element_blank(), strip.background=element_blank(),
@@ -131,13 +132,13 @@ getCpmBins <- function(perPeak=FALSE) {
 
 d <- rbind(getCpmBins(), getCpmBins(perPeak=TRUE))
 d$perPeak <- rep(factor(c("share of the reads", "share of the reads/peak")), each=nrow(d)/2)
+d2 <- aggregate(lfc ~ cellType + bin + perPeak, data=d, FUN=median)
 pC <- ggplot(d, aes(bin, lfc, colour=cellType)) +
         geom_hline(yintercept=0, colour="grey40") +
         geom_boxplot(outlier.shape=NA) +
         geom_point(size=0.6, alpha=0.6, position=position_jitterdodge(
             jitter.width=0.15, dodge.width=0.75)) +
-        geom_line(aes(group=cellType),
-            data=aggregate(lfc ~ cellType + bin, data=d, FUN=median)) +
+        geom_line(aes(group=cellType), data=d2) +
         facet_wrap(~perPeak, scale="free_y", nrow=2) +
         scale_colour_manual(NULL,
             values=c("#0072B2", "#D55E00", "#009E73", "#CC79A7")) +

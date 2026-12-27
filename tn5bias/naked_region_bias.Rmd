@@ -14,7 +14,12 @@ library(Biostrings)
 library(BSgenome.Hsapiens.UCSC.hg38)
 library(ggplot2)
 library(cowplot)
+library(splines)
+library(tn5bias)
 library(ComplexHeatmap)
+theme_set(theme_bw(base_size=12) +
+    theme(panel.grid.minor=element_blank(), strip.background=element_blank(),
+        axis.text=element_text(colour="black")))
 ```
 
 # Random regions
@@ -100,18 +105,11 @@ ag <- dplyr::bind_rows(lapply(vars, \(x){
 
 p2 <- ggplot(d, aes(GC, bias_mean)) + 
   ggrastr::rasterize(ggpointdensity::geom_pointdensity(), dpi = 150) + 
-  labs(x="GC content", y="Mean bias across region") + theme_bw()
-p3 <- ggplot(ag, aes(bias, overlap)) + geom_point() + theme_bw() +
+  labs(x="GC content", y="Mean bias across region") 
+p3 <- ggplot(ag, aes(bias, overlap)) + geom_point()  +
     labs(x="Bias (quantile bins)", y="Average number of overlaps") +
     geom_text(data=de, aes(x=-Inf, y=3.2, label=lab), hjust=0, vjust=1, size=3.5) + 
   facet_wrap(~type, scale="free_x")
-```
-
-```{r}
-data("tn5biasMotif")
-mo <- universalmotif::view_motifs(tn5biasMotif, use.type="PPM", text.size = 11) +
-  scale_x_continuous(breaks=1:10, labels = c(-5:-1, 1:5)) +
-  labs(x="Position relative to the cut site", y="Probability")
 ```
 
 ```{r}
@@ -119,7 +117,7 @@ e <- read.csv("nakedDNA_bias_vs_insertions_percentiles.csv")
 co <- cor(e$mean_log2bias, log10(e$mean_insertions_per_position))
 p1 <- ggplot(e[which(e$population=="all" & e$track=="shifted"),],
        aes(mean_insertions_per_position, mean_log2bias)) + geom_point() + 
-  scale_x_log10() + theme_bw() + 
+  scale_x_log10()  + 
   annotate(geom="text", x=0.00015, y=2, hjust=0,
            label=paste("Pearson correlation: ", round(co,3))) +
   labs(x="Mean number of insertions in bias percentile bin", y="Mean log2(bias)")
